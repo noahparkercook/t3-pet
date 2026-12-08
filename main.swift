@@ -157,63 +157,6 @@ final class PetView: NSView {
     var onMouseDragged: ((NSEvent) -> Void)?
     var onMouseUp: ((NSEvent) -> Void)?
     var onHover: ((Bool) -> Void)?
-    var badgeCount = 0
-    var ringStarted: Date?
-
-    var bellRect: NSRect {
-        let side = (bounds.width * 0.26).rounded()
-        return NSRect(x: bounds.width - side - 2, y: 2, width: side, height: side)
-    }
-
-    private static let bellImage: NSImage? = {
-        let cfg = NSImage.SymbolConfiguration(pointSize: 64, weight: .semibold)
-            .applying(.init(paletteColors: [NSColor(calibratedRed: 0.98, green: 0.74, blue: 0.16, alpha: 1)]))
-        return NSImage(systemSymbolName: "bell.fill", accessibilityDescription: "Notifications")?
-            .withSymbolConfiguration(cfg)
-    }()
-
-    private func drawBell() {
-        guard badgeCount > 0, let bell = Self.bellImage else { return }
-        let r = bellRect
-        var angle: CGFloat = 0
-        if let start = ringStarted {
-            let t = Date().timeIntervalSince(start)
-            if t < 1.4 { angle = sin(t * 28) * 0.45 * (1 - t / 1.4) } else { ringStarted = nil }
-        }
-        let ctx = NSGraphicsContext.current!.cgContext
-        ctx.saveGState()
-        ctx.translateBy(x: r.midX, y: r.minY + r.height * 0.12)
-        ctx.rotate(by: angle)
-        ctx.translateBy(x: -r.midX, y: -(r.minY + r.height * 0.12))
-
-        let disc = NSBezierPath(ovalIn: r)
-        NSColor(white: 0.12, alpha: 0.92).setFill()
-        disc.fill()
-        NSColor(white: 1, alpha: 0.18).setStroke()
-        disc.lineWidth = 1
-        disc.stroke()
-        let inset = r.insetBy(dx: r.width * 0.22, dy: r.height * 0.22)
-        let ar = bell.size.width / bell.size.height
-        let iw = min(inset.width, inset.height * ar), ih = iw / ar
-        bell.draw(in: NSRect(x: inset.midX - iw / 2, y: inset.midY - ih / 2, width: iw, height: ih),
-                  from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
-        ctx.restoreGState()
-
-        let text = badgeCount > 99 ? "99+" : "\(badgeCount)"
-        let font = NSFont.systemFont(ofSize: max(8, r.height * 0.36), weight: .bold)
-        let attrs: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: NSColor.white]
-        let ts = (text as NSString).size(withAttributes: attrs)
-        let bh = ts.height + 1
-        let bw = max(bh, ts.width + bh * 0.5)
-        let badge = NSRect(x: r.maxX - bw * 0.75, y: r.minY - bh * 0.25, width: bw, height: bh)
-        let pill = NSBezierPath(roundedRect: badge, xRadius: bh / 2, yRadius: bh / 2)
-        NSColor.systemRed.setFill()
-        pill.fill()
-        NSColor(white: 0.12, alpha: 1).setStroke()
-        pill.lineWidth = 1.5
-        pill.stroke()
-        (text as NSString).draw(at: NSPoint(x: badge.midX - ts.width / 2, y: badge.midY - ts.height / 2), withAttributes: attrs)
-    }
 
     override var isFlipped: Bool { true }
 
@@ -225,7 +168,6 @@ final class PetView: NSView {
         ctx.scaleBy(x: 1, y: -1)
         ctx.draw(image, in: bounds)
         ctx.restoreGState()
-        drawBell()
     }
 
     override func updateTrackingAreas() {
@@ -263,7 +205,6 @@ final class Pet: NSObject, NSApplicationDelegate {
     private var dragMoved = false
     private var dragDir: Anim?
     private var lastDragAt = Date.distantPast
-    private var lastAttention = 0
     private var ackedAt = ISO8601DateFormatter.withMillis.string(from: Date())
 
     private var scale: CGFloat {
@@ -436,13 +377,6 @@ final class Pet: NSObject, NSApplicationDelegate {
     private func poll() {
         let items = state.activity()
         if items != mini.model.activity { mini.model.activity = items }
-        let count = mini.model.attentionCount
-        if count != lastAttention || view.badgeCount != count {
-            if count > lastAttention { view.ringStarted = Date() }
-            lastAttention = count
-            view.badgeCount = count
-            view.needsDisplay = true
-        }
         view.toolTip = tooltip
         let next = state.read(ackedAt: ackedAt)
         guard next != agent else { return }
@@ -527,7 +461,6 @@ final class Pet: NSObject, NSApplicationDelegate {
             setAnim(hovering && agent == .idle ? .jumping : baseAnim)
         }
 
-        if view.ringStarted != nil { view.needsDisplay = true }
         let now = Date()
         guard now.timeIntervalSince(lastTick) >= 1.0 / anim.fps else { return }
         lastTick = now

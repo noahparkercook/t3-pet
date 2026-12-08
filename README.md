@@ -3,8 +3,7 @@
 A desktop pet for T3 Code, like the Codex pet but driven by T3 Code's local state. macOS only.
 
 - Animates from T3 Code's local database (`~/.t3/userdata/statev2.sqlite`, read-only): working, waiting for you, ready, failed.
-- A bell with a badge counts the threads that need your attention.
-- Hover the pet to start a new thread, typed or by voice with Hex. Click it for the activity list, where you can open, reply to or dismiss threads.
+- Hover the pet to start a new thread, typed or by voice with Hex. Click it for the activity list, with a count of threads that need you, where you can open, reply to or dismiss threads.
 - ⌃⇧Space starts a new thread by voice.
 - Drag it anywhere. Right-click for size and quit.
 
