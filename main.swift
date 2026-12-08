@@ -62,6 +62,8 @@ final class T3State {
         dbPath = home + "/userdata/statev2.sqlite"
     }
 
+    deinit { sqlite3_close(db) }
+
     private func open() -> Bool {
         if db != nil { return true }
         guard sqlite3_open_v2(dbPath, &db, SQLITE_OPEN_READONLY, nil) == SQLITE_OK else {
@@ -548,6 +550,7 @@ extension ISO8601DateFormatter {
     }()
 }
 
+signal(SIGPIPE, SIG_IGN)
 let app = NSApplication.shared
 let delegate = Pet()
 app.delegate = delegate

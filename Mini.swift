@@ -16,18 +16,18 @@ enum Shell {
         let out = Pipe(), err = Pipe()
         p.standardOutput = out
         p.standardError = err
-        if let stdin {
-            let inPipe = Pipe()
-            p.standardInput = inPipe
-            inPipe.fileHandleForWriting.write(stdin.data(using: .utf8)!)
-            try? inPipe.fileHandleForWriting.close()
-        } else {
-            p.standardInput = FileHandle.nullDevice
-        }
+        let inPipe = stdin.map { _ in Pipe() }
+        p.standardInput = inPipe ?? FileHandle.nullDevice
         DispatchQueue.global().async {
             do { try p.run() } catch {
                 DispatchQueue.main.async { done(-1, "", error.localizedDescription) }
                 return
+            }
+            if let inPipe, let stdin {
+                DispatchQueue.global().async {
+                    try? inPipe.fileHandleForWriting.write(contentsOf: Data(stdin.utf8))
+                    try? inPipe.fileHandleForWriting.close()
+                }
             }
             let o = out.fileHandleForReading.readDataToEndOfFile()
             let e = err.fileHandleForReading.readDataToEndOfFile()
@@ -102,20 +102,37 @@ final class MiniModel: ObservableObject {
         if item.kind == .done || item.kind == .failed { dismiss(item) }
     }
 
-    func startThread() {
-        let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty, let project, !sending else { return }
+    func startThread(_ spoken: String? = nil) {
+        let text = (spoken ?? draft).trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else { return }
+        let keepSpoken = {
+            guard spoken != nil else { return }
+            self.draft = self.draft.isEmpty ? text : self.draft + "\n" + text
+            self.composing = true
+        }
+        guard !sending else { return keepSpoken() }
+        if projects.isEmpty { projects = T3State().projects() }
+        guard let project else {
+            keepSpoken()
+            toast = ("No T3 project to start the thread in", nil)
+            clearToastLater()
+            return
+        }
         sending = true
+        let submitted = spoken == nil ? draft : ""
         Shell.run(Shell.t3, ["thread", "start", project.id, "-", "--generate-title"], stdin: text) { [weak self] code, out, err in
             guard let self else { return }
             self.sending = false
             if code == 0 {
-                self.draft = ""
-                self.composing = false
+                if spoken == nil, self.draft.hasPrefix(submitted) {
+                    self.draft = String(self.draft.dropFirst(submitted.count)).trimmingCharacters(in: .whitespacesAndNewlines)
+                }
+                self.composing = !self.draft.isEmpty && (spoken == nil || self.composing)
                 let id = out.split(separator: "\n").last.map(String.init)
                 self.toast = ("Started in \(project.title)", id)
                 self.onSent?()
             } else {
+                keepSpoken()
                 self.toast = ("Couldn't start: \(err.isEmpty ? out : err)", nil)
             }
             self.clearToastLater()
@@ -166,11 +183,15 @@ final class MiniModel: ObservableObject {
             case 0 where !out.isEmpty:
                 switch target {
                 case .composer:
-                    self.draft = self.draft.isEmpty ? out : self.draft + " " + out
-                    if autoSend { self.startThread() }
+                    if autoSend {
+                        self.startThread(out)
+                    } else {
+                        self.draft = self.draft.isEmpty ? out : self.draft + " " + out
+                    }
                 case .reply(let id):
+                    let sameRow = self.replyTo == id
                     self.replyTo = id
-                    self.replyDraft = self.replyDraft.isEmpty ? out : self.replyDraft + " " + out
+                    self.replyDraft = !sameRow || self.replyDraft.isEmpty ? out : self.replyDraft + " " + out
                 case nil: break
                 }
             case 0, 4:
