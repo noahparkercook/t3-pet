@@ -2,6 +2,11 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 
+if [[ ! -f spritesheet.png ]]; then
+  echo "No spritesheet.png. Download a pet from https://petdex.dev and save it here as spritesheet.png (see README)." >&2
+  exit 1
+fi
+
 APP="$HOME/Applications/T3 Pet.app"
 LABEL="dev.t3pet.agent"
 PLIST="$HOME/Library/LaunchAgents/$LABEL.plist"
